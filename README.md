@@ -4,3 +4,22 @@ The final project article is aimed to develope a time synchronization system usi
 
 ## System Architecture
 
+The system integrate the GNSS receiver with IMU module. The GNSS receiver provides accurate UTC time and 1 pulse per second (1PPS) signal for time synchronization. The pyBoard internal clock provides time stamp to GNSS and IMU sensors and convert the time stamp to UTC time.
+
+![System Architecture](Figure/Pyboard_Project_Concept.jpg)
+
+## Work Assignments
+
+### GNSS Receiver
+
+* Yaxun Yang / P48131034
+* Jessica / N96144284
+
+### IMU
+
+* Tseng Yi Chen / P48131076
+* Hsiang En Chien / P46124277
+
+### System Integration
+
+* Hsin Cheng Liao / P48134032

@@ -4,13 +4,27 @@
 
 The final project aims to develop a multi-sensor time synchronization platform using PyBoard.
 
-For multi-sensor fusion, time synchronization is the most critical technique. Using an MCU to synchronize all sensors can be easily achieved with PyBoard and MicroPython.
+For multi-sensor fusion, time synchronization is the most critical technique. Using a MCU to synchronize all sensors can be easily achieved with PyBoard and MicroPython.
 
 ## System Architecture
 
 The system integrate the GNSS receiver with IMU module. The GNSS receiver provides accurate UTC time and 1 pulse per second (1PPS) signal for time synchronization. The pyBoard internal clock provides time stamp to GNSS and IMU sensors and convert the time stamp to UTC time.
 
 ![System Architecture](Figure/Pyboard_Project_Concept.jpg)
+
+## Sensor Hardware
+
+### GNSS Receiver
+
+Ublox F9P
+
+![GNSS Receiver](Figure/ublox_f9p_C099.jpg)
+
+### IMU
+
+TDK ICM-20948
+
+![IMU](Figure/ICM-20948.png)
 
 ## Work Assignments
 

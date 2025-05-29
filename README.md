@@ -1,6 +1,10 @@
 # Group E
 
-The final project article is aimed to develope a time synchronization system using pyBoard.
+## Project Description
+
+The final project aims to develop a multi-sensor time synchronization platform using PyBoard.
+
+For multi-sensor fusion, time synchronization is the most critical technique. Using an MCU to synchronize all sensors can be easily achieved with PyBoard and MicroPython.
 
 ## System Architecture
 

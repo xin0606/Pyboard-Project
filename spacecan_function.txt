@@ -1,0 +1,8 @@
+Query
+current receiver position
+current time
+
+
+Set
+GNSS cold start
+

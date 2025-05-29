@@ -23,6 +23,7 @@ Ublox F9P
 ### IMU
 
 TDK ICM-20948
+
 The TDK ICM-20948 IMU is a low power 9-axis motion tracking device, it combines
 a 3-axis gyroscope, 3-axis accelerometer and 3-axis compass. However, weʼll focus
 on the gyroscope and accelerometer in this project, and integrate raw data from

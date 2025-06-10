@@ -1,0 +1,75 @@
+{
+  "interface": "pyboard",
+  "channel_a": "1",
+  "channel_b": "2",
+  "node_id": 1,
+  "heartbeat_period": 0.5,
+  "max_miss_heartbeat": 5,
+  "use_packets": true,
+
+  "parameters": [
+    {
+      "parameter_id": 1,
+      "parameter_name": "Mode",
+      "comment": "IMU mode",
+      "encoding": "B",
+      "value": 1
+    },
+    {
+      "parameter_id": 2,
+      "parameter_name": "Interrupt",
+      "comment": "Interrupt counts",
+      "encoding": "i",
+      "value": 0
+    },
+    {
+      "parameter_id": 3,
+      "parameter_name": "Accel",
+      "comment": "IMU accel (x, y, z)",
+      "encoding": "3f",
+      "value": [0.0, 0.0, 0.0]
+    },
+    {
+      "parameter_id": 4,
+      "parameter_name": "Gyro",
+      "comment": "IMU gyro (x, y, z)",
+      "encoding": "3f",
+      "value": [0.0, 0.0, 0.0]
+    }
+  ],
+
+  "housekeeping_reports": [
+    {
+      "report_id": 1,
+      "comment": "reports all parameters",
+      "interval": 5,
+      "enabled": true,
+      "parameter_ids": [1, 2, 3, 4]
+    }
+  ],
+
+  "functions": [
+    
+    {
+      "function_id": 1,
+      "function_name": "Set IMU mode",
+      "arguments": [
+        {
+          "argument_id": 1,
+          "argument_name": "mode",
+          "encoding": "B"
+        }
+      ]
+    },
+    {
+      "function_id": 2,
+      "function_name": "Trigger IMU cold restart",
+      "comment": "Sets IMU cold restart"
+    },
+    {
+      "function_id": 3,
+      "function_name": "Trigger IMU warm restart",
+      "comment": "Sets IMU warm restart"
+    }
+  ]
+}

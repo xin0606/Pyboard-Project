@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "main.py", line 190, in <module>
+  File "/sd/lib/spacecan/services/core.py", line 168, in from_file
+  File "/sd/lib/spacecan/services/housekeeping.py", line 110, in add_housekeeping_reports_from_file
+  File "/sd/lib/spacecan/services/housekeeping.py", line 121, in _update_housekeeping_timer
+  File "/sd/lib/spacecan/services/housekeeping.py", line 136, in _check_and_send_housekeeping_reports
+  File "/sd/lib/spacecan/services/housekeeping.py", line 36, in encode
+  File "/sd/lib/spacecan/services/parameter.py", line 26, in encode
+TypeError: can't convert list to float

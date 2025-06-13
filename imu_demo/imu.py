@@ -21,8 +21,11 @@ class IMUHandler:
 
         self.icm = icm20948.ICM20948(i2c=self.i2c, address=self.address)
         time.sleep_ms(100)
-        self.i2c.writeto_mem(self.address, 0x0F, b'\x10')  # Enable accel/gyro
-        self.i2c.writeto_mem(self.address, 0x10, b'\x01')  # Enable DMP or settings
+        #self.i2c.writeto_mem(self.address, 0x0F, b'\x10')  # Enable accel/gyro
+        #self.i2c.writeto_mem(self.address, 0x10, b'\x01')  # Enable DMP or settings
+        self.i2c.writeto_mem(self.address, 0x0F, b'\x30')  
+        self.i2c.writeto_mem(self.address, 0x7F, b'\x00')
+        self.i2c.writeto_mem(self.address, 0x11, b'\x01')
         self.int_pin = Pin(int_pin, Pin.IN)
         self.extint = ExtInt(Pin(int_pin, Pin.IN), ExtInt.IRQ_RISING, Pin.PULL_NONE, self._callback)
 

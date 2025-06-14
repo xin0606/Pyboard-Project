@@ -18,6 +18,7 @@ imu_stamp = 0
 imu_drdy_flag = False
 latest_imu_data = None # To store the latest IMU data
 param = 0
+gnss_drdy_flag = False
 utc_nmea = 0
 lla_nmea = (0.0, 0.0, 0.0)
 
@@ -76,7 +77,7 @@ def nmea_checksum_ok(line: bytes) -> bool:
         star = line.index(b'*')
         given = int(line[star+1:star+3], 16)
     except (ValueError, IndexError):
-        return false
+        return False
     calc = 0
     for b in line[1:star]:
         calc ^= b
@@ -93,7 +94,6 @@ def dmm_to_deg(dmm: bytes, hemi: bytes) -> float:
         dec = -dec
     return -dec
 
-# get ground speed
 
 ############## UART TX Initialization ############################
 rbp = UART(3, 115200, timeout=100)
@@ -130,9 +130,9 @@ imu_interrupt = ExtInt(imu_int_pin, ExtInt.IRQ_RISING, Pin.PULL_NONE, IMU_ISR)
 ################ Multithread Function #########################################
         
 # Async task: read and print data from UART
-async def read_uart_data():
+async def Get_GNSS():
     print("Starting UART GNSS task...")
-    global param1, utc_nmea, lla_nmea, pps_utc_flag, pps_utc, time_sync
+    global param1, utc_nmea, lla_nmea, pps_utc_flag, pps_utc, time_sync, gnss_drdy_flag
     while True:
         if gnss.any(): # Check if there's any data waiting
             line = gnss.readline() # Read a line
@@ -155,14 +155,13 @@ async def read_uart_data():
                         lon = dmm_to_deg(f[4], f[5])
                         alt = float(f[9]) if f[9] else 0.0
                         lla_nmea = (lat, lon, alt)
-                        print("OK para1:", param1,
-                              "UTC:", utc_nmea,
-                              "LLA:", lla_nmea)
+                        gnss_drdy_flag = True
+                        # print("OK para1:", param1, "UTC:", utc_nmea, "LLA:", lla_nmea) # for debugging
                     except(ValueError, IndexError):
                         print("Parse error", line)
                 else:
                     print("BAD param1:", param1, line)
-        await asyncio.sleep_ms(1) # Poll gnss periodically, adjust as needed
+        await asyncio.sleep_ms(5) # Poll gnss periodically, adjust as needed
 
 # Async task: calculate clock frequency
 async def Cal_Freq():
@@ -171,7 +170,7 @@ async def Cal_Freq():
         if pps_stamp != last_pps_stamp:
             # calculate frequency
             clock_freq = pps_stamp - last_pps_stamp
-            print("Clock frequency: ", clock_freq)
+            # print("Clock frequency: ", clock_freq) # for debugging
             last_pps_stamp = pps_stamp
         await asyncio.sleep_ms(100)
 
@@ -192,41 +191,59 @@ async def Get_IMU():
                     imu_data.insert(0, imu_utc)
                 if imu_data:
                     latest_imu_data = imu_data
-                    print(latest_imu_data)
                     imu_drdy_flag = True  # Set data ready flag
             except Exception as e:
                 print("I2C read error:", e)
                  
-        await asyncio.sleep_ms(500)
+        await asyncio.sleep_ms(200)
         
 # Async task: send the data from pyboard to rbp
 async def TX_Data_RBP():
-    global imu_drdy_flag, latest_imu_data, time_sync
-    print("Starting IMU data UART sender task...")
+    global imu_drdy_flag, latest_imu_data, time_sync, utc_nmea, lla_nmea, gnss_drdy_flag
+    print("Starting IMU and GNSS data UART sender task...")
     while True:
+        # IMU data sending
         if imu_drdy_flag:
             imu_drdy_flag = False  # Reset the flag
             if (latest_imu_data) and time_sync:
                 try:
                     # Format data as JSON
-                    # (type, imu_stamp, accx, accy, accz, gyrox, gyroy, gyroz)
-                    data_dict = {
+                    # (type, utc, accx, accy, accz, gyrox, gyroy, gyroz)
+                    imu_data_dict = {
                         "type": "IMU",
                         "utc": latest_imu_data[0],
                         "acc": {"x": latest_imu_data[1], "y": latest_imu_data[2], "z": latest_imu_data[3]},
                         "gyro": {"x": latest_imu_data[4], "y": latest_imu_data[5], "z": latest_imu_data[6]}
                     }
-                    json_data = ujson.dumps(data_dict)
-                    rbp.write(json_data + '\n')  # Send JSON string followed by a newline
-                    print(f"Sent IMU data: {json_data}") # Optional: for debugging
+                    imu_json_data = ujson.dumps(imu_data_dict)
+                    rbp.write(imu_json_data + '\n')  # Send JSON string followed by a newline
+                    # print(f"Sent IMU data: {imu_json_data}") # Optional: for debugging
                 except Exception as e:
                     print(f"Error sending IMU data via UART: {e}")
+                    
+        # GNSS data sending
+        if gnss_drdy_flag:
+            gnss_drdy_flag = False
+            try:
+                # format data as JSON
+                # (type, utc, lat, lon, msl_height)
+                gnss_data_dict = {
+                    "type":"GNSS",
+                    "utc": utc_nmea,
+                    "pos": {"lat": lla_nmea[0], "lon": lla_nmea[1], "alt": lla_nmea[2]}
+                }
+                gnss_json_data = ujson.dumps(gnss_data_dict)
+                rbp.write(gnss_json_data + '\n')  # Send JSON string followed by a newline
+                # print(f"Sent GNSS data: {gnss_json_data}") # Optional: for debugging
+            except Exception as e:
+                print(f"Error sending GNSS data via UART: {e}")
+                
             
         await asyncio.sleep_ms(20) # Check the flag periodically
 
 async def main():
     await asyncio.gather(
-        read_uart_data(),
+        Get_GNSS(),
         Cal_Freq(),
         Get_IMU(),
         TX_Data_RBP()

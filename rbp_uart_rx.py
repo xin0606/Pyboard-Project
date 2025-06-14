@@ -1,32 +1,50 @@
 import serial
 import json
+import time # For timestamping filenames or data
 
 # Configure the serial port
-# Ensure the baud rate matches the Pyboard's UART configuration (115200)
-SERIAL_PORT = '/dev/serial0'  # Or '/dev/serial0' or '/dev/ttyAMA0'
-BAUD_RATE = 115200  # Common baud rate for UART communication
+SERIAL_PORT = '/dev/ttyAMA0'
+BAUD_RATE = 115200
+
+# --- Function to save JSON data to a file ---
+def save_json_to_file(data_dict, filename="received_data.jsonl"):
+    """Appends a JSON object to a file, one JSON object per line."""
+    try:
+        # You could add a timestamp to the data itself before saving if needed
+        # data_dict['received_timestamp_rpi'] = time.time()
+        with open(filename, 'a') as f:
+            json.dump(data_dict, f)  # Write the dictionary as a JSON object
+            f.write('\n')            # Add a newline to separate JSON objects
+    except IOError as e:
+        print(f"Error saving data to file {filename}: {e}")
+    except Exception as e:
+        print(f"An unexpected error occurred while saving to file: {e}")
+
+# --- Main part of the script ---
+# You might want to create a unique filename each time the script runs, e.g., using a timestamp
+output_filename = f"sensor_data_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
+print(f"Saving received data to: {output_filename}")
 
 try:
-    # Initialize serial connection
-    ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=100)
-    ser.flush() # Flush any existing input buffer
+    ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1) # timeout=1 second
+    ser.flush()
     print(f"Listening for UART data on {SERIAL_PORT} at {BAUD_RATE} baud...")
 
     while True:
-        if ser.in_waiting:
+        if ser.in_waiting > 0:
             try:
-                # Read a line from the serial port (until a newline character)
                 line = ser.readline().decode('utf-8').rstrip()
-                print(ser.readline())
                 if line:
-                    print(f"Received raw: {line}")
-                    # Optionally, try to parse it as JSON
+                    # print(f"Received raw: {line}") # Optional: for debugging
                     try:
                         data_dict = json.loads(line)
                         print(f"Parsed JSON: {data_dict}")
-                        # You can now access data_dict["ts"], data_dict["acc"]["x"], etc.
+                        
+                        # --- Call the function to save the data ---
+                        save_json_to_file(data_dict, output_filename)
+                        
                     except json.JSONDecodeError as e:
-                        print(f"Could not decode JSON: {e}")
+                        print(f"Could not decode JSON: {e} - Line: '{line}'")
             except UnicodeDecodeError as e:
                 print(f"UnicodeDecodeError: {e}. Received non-UTF-8 data.")
             except Exception as e:
@@ -35,10 +53,10 @@ try:
 except serial.SerialException as e:
     print(f"Serial port error: {e}")
     print(f"Please ensure that {SERIAL_PORT} is the correct port and is not in use.")
-    print("You might need to configure UART on your Raspberry Pi (e.g., disable serial console).")
 except KeyboardInterrupt:
     print("\nExiting program.")
 finally:
     if 'ser' in locals() and ser.is_open:
         ser.close()
         print("Serial port closed.")
+    print(f"Data was being saved to {output_filename}")

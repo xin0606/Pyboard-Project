@@ -2,9 +2,11 @@ import serial
 import json
 import time # For timestamping filenames or data
 
-# Configure the serial port
-SERIAL_PORT = '/dev/ttyAMA0'
+# --- Configuration ---
+SERIAL_PORT = '/dev/ttyAMA0' # Or '/dev/serial0'
 BAUD_RATE = 115200
+ENABLE_FILE_LOGGING = False  # Set to False to disable logging to a file
+LOG_FILENAME_PREFIX = "sensor_data_"
 
 # --- Function to save JSON data to a file ---
 def save_json_to_file(data_dict, filename="received_data.jsonl"):
@@ -21,9 +23,12 @@ def save_json_to_file(data_dict, filename="received_data.jsonl"):
         print(f"An unexpected error occurred while saving to file: {e}")
 
 # --- Main part of the script ---
-# You might want to create a unique filename each time the script runs, e.g., using a timestamp
-output_filename = f"sensor_data_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
-print(f"Saving received data to: {output_filename}")
+output_filename = None
+if ENABLE_FILE_LOGGING:
+    output_filename = f"{LOG_FILENAME_PREFIX}{time.strftime('%Y%m%d_%H%M%S')}.jsonl"
+    print(f"File logging enabled. Saving received data to: {output_filename}")
+else:
+    print("File logging disabled.")
 
 try:
     ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1) # timeout=1 second
@@ -40,8 +45,9 @@ try:
                         data_dict = json.loads(line)
                         print(f"Parsed JSON: {data_dict}")
                         
-                        # --- Call the function to save the data ---
-                        save_json_to_file(data_dict, output_filename)
+                        # --- Call the function to save the data if logging is enabled ---
+                        if ENABLE_FILE_LOGGING and output_filename:
+                            save_json_to_file(data_dict, output_filename)
                         
                     except json.JSONDecodeError as e:
                         print(f"Could not decode JSON: {e} - Line: '{line}'")
@@ -59,4 +65,5 @@ finally:
     if 'ser' in locals() and ser.is_open:
         ser.close()
         print("Serial port closed.")
-    print(f"Data was being saved to {output_filename}")
+    if ENABLE_FILE_LOGGING and output_filename:
+        print(f"Data was being saved to {output_filename}")

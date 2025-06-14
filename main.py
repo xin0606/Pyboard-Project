@@ -5,7 +5,7 @@ from machine import SoftI2C, UART
 from micropython_icm20948 import icm20948
 
 ########## Global variable ######################
-time_sync = False
+time_sync = False # time sync flag
 pps_flag = False
 pps_stamp = 0
 pps_utc_flag = False
@@ -15,10 +15,10 @@ last_pps_utc = 0
 clock_freq = 0
 imu_flag = False
 imu_stamp = 0
-imu_drdy_flag = False
-latest_imu_data = None # To store the latest IMU data
+imu_drdy_flag = False # IMU data ready flag
+latest_imu_data = None # Store the latest IMU data
 param = 0
-gnss_drdy_flag = False
+gnss_drdy_flag = False # gnss data ready flag
 utc_nmea = 0
 lla_nmea = (0.0, 0.0, 0.0)
 
@@ -60,7 +60,7 @@ def read_imu_data():
         print("IMU read error:", e)
         return None
 
-# calculate the utc time of IMU
+# calculate the utc time of IMU measurement
 def cal_imu_utc(imu_stamp, pps_stamp, pps_utc, clk_freq):
     # time difference in seconds
     dt = (imu_stamp - pps_stamp)/clk_freq
@@ -127,9 +127,9 @@ imu_int_pin = Pin('X3', Pin.IN)
 imu_interrupt = ExtInt(imu_int_pin, ExtInt.IRQ_RISING, Pin.PULL_NONE, IMU_ISR)
 
 
-################ Multithread Function #########################################
+################ Concurrency Function #########################################
         
-# Async task: read and print data from UART
+# Async task: read GNSS data from UART
 async def Get_GNSS():
     print("Starting UART GNSS task...")
     global param1, utc_nmea, lla_nmea, pps_utc_flag, pps_utc, time_sync, gnss_drdy_flag
@@ -161,7 +161,7 @@ async def Get_GNSS():
                         print("Parse error", line)
                 else:
                     print("BAD param1:", param1, line)
-        await asyncio.sleep_ms(5) # Poll gnss periodically, adjust as needed
+        await asyncio.sleep_ms(1) # Poll gnss periodically, adjust as needed
 
 # Async task: calculate clock frequency
 async def Cal_Freq():
@@ -174,7 +174,7 @@ async def Cal_Freq():
             last_pps_stamp = pps_stamp
         await asyncio.sleep_ms(100)
 
-# Async task: IMU data
+# Async task: read IMU data
 async def Get_IMU():
     global imu_flag, imu_stamp, imu_drdy_flag, latest_imu_data, pps_stamp, pps_utc, clock_freq, time_sync
     while True:
@@ -195,9 +195,9 @@ async def Get_IMU():
             except Exception as e:
                 print("I2C read error:", e)
                  
-        await asyncio.sleep_ms(200)
+        await asyncio.sleep_ms(100)
         
-# Async task: send the data from pyboard to rbp
+# Async task: send data from pyboard to rbp
 async def TX_Data_RBP():
     global imu_drdy_flag, latest_imu_data, time_sync, utc_nmea, lla_nmea, gnss_drdy_flag
     print("Starting IMU and GNSS data UART sender task...")

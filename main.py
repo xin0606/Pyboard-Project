@@ -5,16 +5,22 @@ from machine import SoftI2C, UART
 from micropython_icm20948 import icm20948
 
 ########## Global variable ######################
+time_sync = False
 pps_flag = False
-pps_count = 0
 pps_stamp = 0
+pps_utc_flag = False
+pps_utc = 0
 last_pps_stamp = 0
+last_pps_utc = 0
 clock_freq = 0
-gnss_count = 0
 imu_flag = False
 imu_stamp = 0
 imu_drdy_flag = False
 latest_imu_data = None # To store the latest IMU data
+param = 0
+utc_nmea = 0
+lla_nmea = (0.0, 0.0, 0.0)
+
 
 ########### start local timer (1MHz) #################
 Clk = Timer(2, prescaler=83, period=0x3FFFFFFF)
@@ -40,7 +46,7 @@ i2c.writeto_mem(0x68, 0x0F, b'\x30')
 i2c.writeto_mem(0x68, 0x11, b'\x01')
 
 # Read IMU raw data
-def read_imu_data(imu_stamp):
+def read_imu_data():
     try:
         accx, accy, accz = icm.acceleration
         gyrox, gyroy, gyroz = icm.gyro
@@ -48,33 +54,71 @@ def read_imu_data(imu_stamp):
         # Avoid dummy data
         if all(abs(v) < 0.01 for v in (accx, accy, accz, gyrox, gyroy, gyroz)):
             return None
-        return imu_stamp, accx, accy, accz, gyrox, gyroy, gyroz
+        return [accx, accy, accz, gyrox, gyroy, gyroz]
     except Exception as e:
         print("IMU read error:", e)
         return None
 
-############## connect GNSS receiver #############################
+# calculate the utc time of IMU
+def cal_imu_utc(imu_stamp, pps_stamp, pps_utc, clk_freq):
+    # time difference in seconds
+    dt = (imu_stamp - pps_stamp)/clk_freq
+    # add the time difference to get imu_utc
+    imu_utc = pps_utc + dt
+    return imu_utc
+
+############## GNSS receiver #############################
 gnss = UART(6, 38400, timeout=100)
 
-############## UART TX  Initialization ############################
+# parse nmea
+def nmea_checksum_ok(line: bytes) -> bool:
+    try:
+        star = line.index(b'*')
+        given = int(line[star+1:star+3], 16)
+    except (ValueError, IndexError):
+        return false
+    calc = 0
+    for b in line[1:star]:
+        calc ^= b
+    return calc == given
+
+def dmm_to_deg(dmm: bytes, hemi: bytes) -> float:
+    if not dmm:
+        return 0.0
+    val = float(dmm)
+    deg = int(val // 100)
+    minu = val - deg*100
+    dec = deg + minu/60.0
+    if hemi in (b'S', b'W'):
+        dec = -dec
+    return -dec
+
+# get ground speed
+
+############## UART TX Initialization ############################
 rbp = UART(3, 115200, timeout=100)
+
+
+############## SpaceCan ######################################
+
+
 
 ############## ISR ############################################
 # PPS ISR
 def PPS_ISR(line=None):
-    global pps_flag, pps_count, pps_stamp
+    global pps_flag, pps_stamp, pps_utc_flag
     # Only set a flag and store the latest values
     pps_flag = True
-    pps_count += 1
+    pps_utc_flag = False
     pps_stamp = Clk.counter()
     
-# IMU interrupt
+# IMU ISR
 def IMU_ISR(line):
     global imu_flag, imu_stamp
     imu_flag = True
     imu_stamp = Clk.counter()
 
-## IRQ
+##################### IRQ #####################
 # PPS pin and interrupt
 pps_pin = Pin('X4', Pin.IN)
 pps_interrupt = ExtInt(pps_pin, ExtInt.IRQ_RISING, Pin.PULL_NONE, PPS_ISR)
@@ -84,68 +128,44 @@ imu_interrupt = ExtInt(imu_int_pin, ExtInt.IRQ_RISING, Pin.PULL_NONE, IMU_ISR)
 
 
 ################ Multithread Function #########################################
-# Async task: log pps  to file
-async def log_pps_to_file():
-    with open('/sd/pps_log.txt', 'w') as f:
-        last_logged = 0
-        while True:
-            global pps_flag, pps_count, pps_stamp
-            if pps_flag and pps_count != last_logged:
-                f.write("{},{}\n".format(pps_count, pps_stamp))
-                f.flush()
-                last_logged = pps_count
-                pps_flag = False
-            await asyncio.sleep_ms(10)
-
-# Async task: print PPS and timestamp
-async def print_pps():
-    last_pps = 0
-    while True:
-        if pps_count != last_pps:
-            print("PPS:", pps_count, "Timestamp:", pps_stamp)
-            last_pps = pps_count
-        await asyncio.sleep_ms(10)  # Check frequently
         
 # Async task: read and print data from UART
 async def read_uart_data():
-    print("Starting UART reader task...")
-    global gnss_count
+    print("Starting UART GNSS task...")
+    global param1, utc_nmea, lla_nmea, pps_utc_flag, pps_utc, time_sync
     while True:
         if gnss.any(): # Check if there's any data waiting
-            data = gnss.readline() # Read a line
-            if data:
-                #gnss_count +=1
-                #print("GNSS Count", gnss_count)
-                print(data)
+            line = gnss.readline() # Read a line
+            if line and line.startswith(b'$GNGGA'):
+                #---------------checksum---------------
+                ok = nmea_checksum_ok(line)
+                param1 = 1 if ok else 0
+                
+                #---------------Exract GGA---------------
+                if ok:
+                    f = line.split(b',')
+                    try:
+                        # utc time
+                        utc_nmea = float(f[1])
+                        pps_utc = utc_nmea
+                        if pps_utc_flag == False:
+                            pps_utc_flag = True
+                            time_sync = True
+                        lat = dmm_to_deg(f[2], f[3])
+                        lon = dmm_to_deg(f[4], f[5])
+                        alt = float(f[9]) if f[9] else 0.0
+                        lla_nmea = (lat, lon, alt)
+                        print("OK para1:", param1,
+                              "UTC:", utc_nmea,
+                              "LLA:", lla_nmea)
+                    except(ValueError, IndexError):
+                        print("Parse error", line)
+                else:
+                    print("BAD param1:", param1, line)
         await asyncio.sleep_ms(1) # Poll gnss periodically, adjust as needed
-        
-# Async task: read and log gnss data to file
-async def log_gnss_data_to_file():
-    global gnss_count
-    print("Starting gnss data logger task...")
-    file_path = '/sd/gnss_log.txt' # Define file path
-    try:
-        # Open the file in append mode ('a') if you want to add to it across reboots/restarts
-        # or 'w' to overwrite it each time the script starts.
-        with open(file_path, 'w') as f_gnss:
-            print(f"Logging GNSS data to {file_path}")
-            while True:
-                if gnss.any():
-                    data = gnss.readline()
-                    if data:
-                        gnss_count += 1
-                        f_gnss.write(str(data) + '\n') # Write byte string representation
-                        if gnss_count % 10 == 0: # Flush every 10 messages, for example
-                            f_gnss.flush()           
-                await asyncio.sleep_ms(20) # Poll UART periodically
-    except OSError as e:
-        print(f"Error opening or writing to {file_path}: {e}")
-        print("GNSS data logging to file disabled.")
-        while True: # Keep task alive but doing nothing
-            await asyncio.sleep_ms(1000)
 
 # Async task: calculate clock frequency
-async def cal_freq():
+async def Cal_Freq():
     global pps_stamp, last_pps_stamp, clock_freq
     while True:
         if pps_stamp != last_pps_stamp:
@@ -157,17 +177,22 @@ async def cal_freq():
 
 # Async task: IMU data
 async def Get_IMU():
-    global imu_flag, imu_stamp, imu_drdy_flag, latest_imu_data
+    global imu_flag, imu_stamp, imu_drdy_flag, latest_imu_data, pps_stamp, pps_utc, clock_freq, time_sync
     while True:
         
-        if imu_flag:
+        if imu_flag == True:
             imu_flag = False  # clear flag 
             # Read IMU data from I2C
             try:
-                imu_data = read_imu_data(imu_stamp)
+                # get imu data
+                imu_data = read_imu_data()
+                # calculate imu utc
+                if time_sync:
+                    imu_utc = cal_imu_utc(imu_stamp, pps_stamp, pps_utc, clock_freq)
+                    imu_data.insert(0, imu_utc)
                 if imu_data:
-                    print(imu_data)
                     latest_imu_data = imu_data
+                    print(latest_imu_data)
                     imu_drdy_flag = True  # Set data ready flag
             except Exception as e:
                 print("I2C read error:", e)
@@ -176,37 +201,115 @@ async def Get_IMU():
         
 # Async task: send the data from pyboard to rbp
 async def TX_Data_RBP():
-    global imu_drdy_flag, latest_imu_data, rbp
+    global imu_drdy_flag, latest_imu_data, time_sync
     print("Starting IMU data UART sender task...")
     while True:
         if imu_drdy_flag:
             imu_drdy_flag = False  # Reset the flag
-            if latest_imu_data:
+            if (latest_imu_data) and time_sync:
                 try:
                     # Format data as JSON
-                    # (imu_stamp, accx, accy, accz, gyrox, gyroy, gyroz)
+                    # (type, imu_stamp, accx, accy, accz, gyrox, gyroy, gyroz)
                     data_dict = {
-                        "ts": latest_imu_data[0],
+                        "type": "IMU",
+                        "utc": latest_imu_data[0],
                         "acc": {"x": latest_imu_data[1], "y": latest_imu_data[2], "z": latest_imu_data[3]},
                         "gyro": {"x": latest_imu_data[4], "y": latest_imu_data[5], "z": latest_imu_data[6]}
                     }
                     json_data = ujson.dumps(data_dict)
                     rbp.write(json_data + '\n')  # Send JSON string followed by a newline
-                    # print(f"Sent IMU data: {json_data}") # Optional: for debugging
+                    print(f"Sent IMU data: {json_data}") # Optional: for debugging
                 except Exception as e:
                     print(f"Error sending IMU data via UART: {e}")
-            # else:
-                # This case should ideally not be reached if Get_IMU sets the flag only after data is ready
-                # print("IMU data ready flag was set, but latest_imu_data is None.")
+            
         await asyncio.sleep_ms(20) # Check the flag periodically
 
 async def main():
     await asyncio.gather(
         read_uart_data(),
-        cal_freq(),
+        Cal_Freq(),
         Get_IMU(),
         TX_Data_RBP()
         )
 
 # Start asyncio event loop
 asyncio.run(main())
+
+
+
+
+
+# import time
+# import spacecan
+# from imu import IMUHandler
+# 
+# # 初始化 SpaceCAN
+# responder = spacecan.Responder.from_file("config.json")
+# services = spacecan.Services(responder).from_file("config.json")
+# 
+# set_param = services.parameter.set_parameter_value
+# 
+# # 參數 ID（依照 config.json）
+# PARAM_MODE = 1
+# PARAM_INTERRUPTS = 2
+# PARAM_ACCEL = 3
+# PARAM_GYRO = 4
+# 
+# # 功能 ID
+# FUNC_SET_MODE = 1
+# FUNC_COLD_RESTART = 2
+# FUNC_WARM_RESTART = 3
+# 
+# # Callbacks
+# def on_bus_switch():
+#     print("Bus switched")
+# 
+# def received_scet(coarse, fine):
+#     print(f"SCET received [{coarse}, {fine}]")
+# 
+# def received_utc(day, ms, sub_ms):
+#     print(f"UTC received [{day}, {ms}, {sub_ms}]")
+# 
+# responder.on_bus_switch = on_bus_switch
+# responder.received_scet = received_scet
+# responder.received_utc = received_utc
+# 
+# # 功能執行器
+# def perform_function(function_id, arguments):
+#     if function_id == FUNC_SET_MODE:
+#         print(f"Set mode: {arguments[0]}")
+#         set_param(PARAM_MODE, arguments[0])
+#     elif function_id in (FUNC_COLD_RESTART, FUNC_WARM_RESTART):
+#         print(f"Restart triggered: {function_id}")
+#         set_param(PARAM_MODE, 1)
+# 
+# services.function.perform_function = perform_function
+# 
+# # 主迴圈
+# imu = IMUHandler()
+# 
+# responder.connect()
+# responder.start()
+# 
+# try:
+#     print("Running IMU-SpaceCAN system...")
+#     while True:
+#         time.sleep_ms(1)
+#         if imu.check_interrupt():
+#             data = imu.read()
+#             if data:
+#                 print(f"[{data['count']}] t = {data['stamp']} us")
+#                 print(f"  Accel: {data['accel']}")
+#                 print(f"  Gyro : {data['gyro']}")
+#                 set_param(PARAM_INTERRUPTS, data["count"])
+#                 set_param(PARAM_ACCEL, data["accel"])
+#                 set_param(PARAM_GYRO, data["gyro"])
+# 
+# except KeyboardInterrupt:
+#     print("KeyboardInterrupt - stopping...")
+# 
+# responder.stop()
+# responder.disconnect()
+# print("Stopped")
+
+

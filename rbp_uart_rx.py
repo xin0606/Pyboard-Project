@@ -13,7 +13,7 @@ try:
     print(f"Listening for UART data on {SERIAL_PORT} at {BAUD_RATE} baud...")
 
     while True:
-        if ser.in_waiting > 0:
+        if ser.in_waiting:
             try:
                 # Read a line from the serial port (until a newline character)
                 line = ser.readline().decode('utf-8').rstrip()

@@ -5,7 +5,7 @@ import time # For timestamping filenames or data
 # --- Configuration ---
 SERIAL_PORT = '/dev/ttyAMA0' # Or '/dev/serial0'
 BAUD_RATE = 115200
-ENABLE_FILE_LOGGING = False  # Set to False to disable logging to a file
+ENABLE_FILE_LOGGING = True  # Set to False to disable logging to a file
 LOG_FILENAME_PREFIX = "sensor_data_"
 
 # --- Function to save JSON data to a file ---

@@ -38,20 +38,26 @@ if whoami != 0xEA:
 print("ICM-20948 detected.")
 # Initialize IMU
 icm = icm20948.ICM20948(i2c=i2c, address=0x68)
-time.sleep_ms(100)
+time.sleep_ms(10)
 # Switch to user bank 0
 i2c.writeto_mem(0x68, 0x7F, b'\x00')
+time.sleep_ms(10)
 # INT_PIN_CFG: latch + auto-clear
 i2c.writeto_mem(0x68, 0x0F, b'\x30')
+time.sleep_ms(10)
 # INT_ENABLE_1: RAW_DATA_RDY_EN = 1
 i2c.writeto_mem(0x68, 0x11, b'\x01')
+time.sleep_ms(10)
+print("IMU initialization successfull")
 
 # Read IMU raw data
 def read_imu_data():
     try:
+        # accelerometer and gyro
         accx, accy, accz = icm.acceleration
         gyrox, gyroy, gyroz = icm.gyro
-        i2c.readfrom_mem(0x68, 0x39, 1)
+        # temperature
+        # i2c.readfrom_mem(0x68, 0x39, 1)
         # Avoid dummy data
         if all(abs(v) < 0.01 for v in (accx, accy, accz, gyrox, gyroy, gyroz)):
             return None
@@ -169,7 +175,10 @@ async def Cal_Freq():
     while True:
         if pps_stamp != last_pps_stamp:
             # calculate frequency
-            clock_freq = pps_stamp - last_pps_stamp
+            if last_pps_stamp == 0:
+                clock_freq = 1e6
+            else:
+                clock_freq = pps_stamp - last_pps_stamp
             # print("Clock frequency: ", clock_freq) # for debugging
             last_pps_stamp = pps_stamp
         await asyncio.sleep_ms(100)
@@ -186,22 +195,39 @@ async def Get_IMU():
                 # get imu data
                 imu_data = read_imu_data()
                 # calculate imu utc
-                if time_sync:
+                if time_sync and pps_utc_flag:
                     imu_utc = cal_imu_utc(imu_stamp, pps_stamp, pps_utc, clock_freq)
                     imu_data.insert(0, imu_utc)
-                if imu_data:
-                    latest_imu_data = imu_data
-                    imu_drdy_flag = True  # Set data ready flag
+                    if imu_data:
+                        latest_imu_data = imu_data
+                        imu_drdy_flag = True  # Set data ready flag
             except Exception as e:
                 print("I2C read error:", e)
                  
-        await asyncio.sleep_ms(100)
+        await asyncio.sleep_ms(50)
         
 # Async task: send data from pyboard to rbp
 async def TX_Data_RBP():
     global imu_drdy_flag, latest_imu_data, time_sync, utc_nmea, lla_nmea, gnss_drdy_flag
     print("Starting IMU and GNSS data UART sender task...")
     while True:
+        # GNSS data sending
+        if gnss_drdy_flag:
+            gnss_drdy_flag = False
+            try:
+                # format data as JSON
+                # (type, utc, lat, lon, msl_height)
+                gnss_data_dict = {
+                    "type":"GNSS",
+                    "utc": utc_nmea,
+                    "pos": {"lat": lla_nmea[0], "lon": lla_nmea[1], "alt": lla_nmea[2]}
+                }
+                gnss_json_data = ujson.dumps(gnss_data_dict)
+                rbp.write(gnss_json_data + '\n')  # Send JSON string followed by a newline
+                # print(f"Sent GNSS data: {gnss_json_data}") # Optional: for debugging
+            except Exception as e:
+                print(f"Error sending GNSS data via UART: {e}")
+        
         # IMU data sending
         if imu_drdy_flag:
             imu_drdy_flag = False  # Reset the flag
@@ -220,24 +246,6 @@ async def TX_Data_RBP():
                     # print(f"Sent IMU data: {imu_json_data}") # Optional: for debugging
                 except Exception as e:
                     print(f"Error sending IMU data via UART: {e}")
-                    
-        # GNSS data sending
-        if gnss_drdy_flag:
-            gnss_drdy_flag = False
-            try:
-                # format data as JSON
-                # (type, utc, lat, lon, msl_height)
-                gnss_data_dict = {
-                    "type":"GNSS",
-                    "utc": utc_nmea,
-                    "pos": {"lat": lla_nmea[0], "lon": lla_nmea[1], "alt": lla_nmea[2]}
-                }
-                gnss_json_data = ujson.dumps(gnss_data_dict)
-                rbp.write(gnss_json_data + '\n')  # Send JSON string followed by a newline
-                # print(f"Sent GNSS data: {gnss_json_data}") # Optional: for debugging
-            except Exception as e:
-                print(f"Error sending GNSS data via UART: {e}")
-                
             
         await asyncio.sleep_ms(20) # Check the flag periodically
 

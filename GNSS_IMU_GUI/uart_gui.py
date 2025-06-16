@@ -3,25 +3,26 @@ import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 import matplotlib.ticker as ticker
-matplotlib.use("Qt5Agg")      # 表示使用 Qt5
+matplotlib.use("Qt5Agg")      # represent using Qt5
 from PyQt5 import QtWidgets, QtCore
 from PyQt5.QtCore import QTimer
 from collections import deque
 import sys, serial, json, threading, queue, time
     
 
-# --- UART 和資料佇列設定 ---
-SERIAL_PORT = '/dev/ttyAMA0'  # 根據您的 Raspberry Pi 設定調整
+# --- UART and serial port ---
+SERIAL_PORT = '/dev/ttyAMA0'  # According Raspberry Pi setting
 BAUD_RATE = 115200
 data_queue = queue.Queue()
 stop_event = threading.Event() # 用於優雅地停止執行緒
 
 
-# 設定此路徑以從檔案模擬 UART 輸入
-# 將其設定為 None 以使用實際的序列埠
+# file input path
 # SIMULATION_FILE_PATH = "sensor_data_20250615_114035.jsonl" 
 SIMULATION_FILE_PATH = None # 取消註解此行以使用序列埠
 
+# UTC time axis settiings
+UTC_TIME_START = 0.0
 DATA_LENGTH_SEC = 5
 # --- IMU data deque ---
 IMU_DATA_RATE = 100
@@ -48,7 +49,7 @@ def uart_reader_thread_func(port_arg, baud_arg, data_q, stop_event_ref):
     # 在檔案模擬模式下，port_arg 和 baud_arg 將被忽略
 
     if SIMULATION_FILE_PATH:
-        # --- 從檔案模擬 ---
+        # --- read from file ---
         sim_file = SIMULATION_FILE_PATH
         print(f"Simulating data input from file: {sim_file}")
         last_utc_time = None
@@ -90,21 +91,6 @@ def uart_reader_thread_func(port_arg, baud_arg, data_q, stop_event_ref):
                         print(f"Error processing line from file: {e}")
                 
                 print("Finished reading from simulation file.")
-                # 可選：循環播放檔案以進行連續模擬。
-                # 若要啟用，請取消註解以下區塊並根據需要調整。
-                # print("File simulation ended. To loop, modify the code.")
-                # while not stop_event_ref.is_set(): # 循環播放範例
-                #     f.seek(0) # 回到檔案開頭
-                #     last_utc_time = None # 重設 last_utc_time 以進行循環
-                #     print("Restarting simulation from file...")
-                #     for line_content_loop in f: # 重新讀取檔案
-                #         if stop_event_ref.is_set(): break
-                #         # ... (此處重複上述的行處理和延遲邏輯) ...
-                #         # 為了簡潔起見，此處省略了重複的邏輯
-                #         # 您需要複製上面的 try/except 區塊來處理行
-                #         pass # 佔位符
-                #     if stop_event_ref.is_set(): break
-                #     time.sleep(2) # 循環播放之間的延遲
 
 
         except FileNotFoundError:
@@ -115,7 +101,7 @@ def uart_reader_thread_func(port_arg, baud_arg, data_q, stop_event_ref):
             print("File simulation part of reader thread finished.")
 
     else:
-        #--- 從序列埠讀取 (原始邏輯) ---
+        #--- Read from serial port ---
         port = port_arg
         baud = baud_arg
         
@@ -162,11 +148,25 @@ def uart_reader_thread_func(port_arg, baud_arg, data_q, stop_event_ref):
                 ser.close()
             print("UART reader thread finished.")
 
-# --- IMU 資料繪圖函式 (無變更) ---
+# --- plot data function ---
 def plot_imu_data(ts_imu_data, ax_data, ay_data, az_data, gx_data, gy_data, gz_data,
                     ts_gnss_data, lat_data_list, lon_data_list, alt_data_list):
     plt.close('all')
     fig = plt.figure(figsize=(10, 8), dpi=100)
+    #setup the figure axis
+    global UTC_TIME_START, DATA_LENGTH_SEC
+    if UTC_TIME_START == 0.0:
+        if ts_gnss_data and len(ts_gnss_data) > 0:
+            UTC_TIME_START = min(ts_gnss_data)
+    else:
+        UTC_TIME_START = min(ts_gnss_data)
+    # get x limits
+    x_min = UTC_TIME_START
+    x_max = UTC_TIME_START + DATA_LENGTH_SEC
+    if UTC_TIME_START != 0 and max(ts_gnss_data) >= x_max:
+        x_min = max(ts_gnss_data)
+        x_max = x_min + DATA_LENGTH_SEC
+    
 
     # 加速度計圖表
     ax1 = fig.add_subplot(3, 1, 1)
@@ -179,10 +179,12 @@ def plot_imu_data(ts_imu_data, ax_data, ay_data, az_data, gx_data, gy_data, gz_d
     ax1.set_ylabel('Acceleration (m/s^2)')
     ax1.legend(loc='upper left')
     ax1.grid(True)
-    if ts_imu_data and len(ts_imu_data) > 0: # 確保 ts_imu_data 非空
-        min_ts = min(ts_imu_data)
-        max_ts = max(ts_imu_data) if len(ts_imu_data) > 1 else min_ts + 1
-        ax1.set_xlim(min_ts, max_ts)
+    #if ts_imu_data and len(ts_imu_data) > 0: # 確保 ts_imu_data 非空
+    #    min_ts = min(ts_imu_data)
+    #    max_ts = max(ts_imu_data) if len(ts_imu_data) > 1 else min_ts + 1
+    #    ax1.set_xlim(min_ts, max_ts)
+    ax1.set_xlim(x_min, x_max)
+
     ax1.xaxis.set_major_formatter(ticker.FormatStrFormatter('%.2f')) # 設定 X 軸刻度格式
 
     # --- 陀螺儀圖表 ---
@@ -196,10 +198,11 @@ def plot_imu_data(ts_imu_data, ax_data, ay_data, az_data, gx_data, gy_data, gz_d
     ax2.set_ylabel('Angular Velocity (rad/s)')
     ax2.legend(loc='upper left')
     ax2.grid(True)
-    if ts_imu_data and len(ts_imu_data) > 0: # 確保 ts_imu_data 非空
-        min_ts = min(ts_imu_data)
-        max_ts = max(ts_imu_data) if len(ts_imu_data) > 1 else min_ts + 1
-        ax2.set_xlim(min_ts, max_ts)
+    #if ts_imu_data and len(ts_imu_data) > 0: # 確保 ts_imu_data 非空
+    #    min_ts = min(ts_imu_data)
+    #    max_ts = max(ts_imu_data) if len(ts_imu_data) > 1 else min_ts + 1
+    #    ax2.set_xlim(min_ts, max_ts)
+    ax2.set_xlim(x_min, x_max)
     ax2.xaxis.set_major_formatter(ticker.FormatStrFormatter('%.2f')) # 設定 X 軸刻度格式
 
     # --- GNSS LLA 圖表 ---
@@ -216,10 +219,11 @@ def plot_imu_data(ts_imu_data, ax_data, ay_data, az_data, gx_data, gy_data, gz_d
     ax3.set_ylabel('Latitude/Longitude (degrees)')
     ax3.legend(loc='upper left')
     ax3.grid(True)
-    if ts_gnss_data and len(ts_gnss_data) > 0: # 確保 ts_gnss_data 非空
-        min_ts = min(ts_gnss_data)
-        max_ts = max(ts_gnss_data) if len(ts_gnss_data) > 1 else min_ts + 1
-        ax3.set_xlim(min_ts, max_ts)
+    #if ts_gnss_data and len(ts_gnss_data) > 0: # 確保 ts_gnss_data 非空
+    #    min_ts = min(ts_gnss_data)
+    #    max_ts = max(ts_gnss_data) if len(ts_gnss_data) > 1 else min_ts + 1
+    #    ax3.set_xlim(min_ts, max_ts)
+    ax3.set_xlim(x_min, x_max)
     ax3.xaxis.set_major_formatter(ticker.FormatStrFormatter('%.2f')) # 設定 X 軸刻度格式
 
     plt.tight_layout()

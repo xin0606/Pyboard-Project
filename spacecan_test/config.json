@@ -1,0 +1,160 @@
+{
+  "interface": "pyboard",
+  "channel_a": 1,
+  "channel_b": 2,
+  "node_id": 1,
+  "heartbeat_period": 0.5,
+  "max_miss_heartbeat": 5,
+  "use_packets": true,
+
+  "parameters": [
+    {
+      "parameter_id": 1,
+      "parameter_name": "UTC_GNSS",
+      "comment": "GNSS time",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 2,
+      "parameter_name": "Longtitude",
+      "comment": "GNSS longtitude",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 3,
+      "parameter_name": "Latitude",
+      "comment": "GNSS latitude",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 4,
+      "parameter_name": "Altitude",
+      "comment": "GNAA altitude",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 5,
+      "parameter_name": "IMU UTC",
+      "comment": "IMU time",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 6,
+      "parameter_name": "Accel X",
+      "comment": "IMU X",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 7,
+      "parameter_name": "Accel Y",
+      "comment": "IMU Y",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 8,
+      "parameter_name": "Accel Z",
+      "comment": "IMU Z",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 9,
+      "parameter_name": "Gyro X",
+      "comment": "IMU gyro x",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 10,
+      "parameter_name": "Gyro y",
+      "comment": "IMU gyro y",
+      "encoding": "f",
+      "value": 0.0
+    },
+    {
+      "parameter_id": 11,
+      "parameter_name": "Gyro z",
+      "comment": "IMU gyro z",
+      "encoding": "f",
+      "value": 0.0
+    }
+
+  ],
+
+  "housekeeping_reports": [
+    {
+      "report_id": 1,
+      "comment": "reports all parameters",
+      "interval": 5,
+      "enabled": true,
+      "parameter_ids": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    }
+  ],
+
+  "functions": [
+    
+    {
+      "function_id": 1,
+      "function_name": "Read GNSS UTC",
+      "comment": "Read GNSS UTC"
+    },
+    {
+      "function_id": 2,
+      "function_name": "Read GNSS longtitude",
+      "comment": "GNSS longtitude"
+    },
+    {
+      "function_id": 3,
+      "function_name": "Read GNSS latitude",
+      "comment": "GNSS latitude"
+    },
+    {
+      "function_id": 4,
+      "function_name": "Read GNSS altitude",
+      "comment": "GNSS altitude"
+    },
+    {
+      "function_id": 5,
+      "function_name": "Read IMU UTC",
+      "comment":"Read IMU UTC"
+    },
+    {
+      "function_id": 6,
+      "function_name": "Read IMU Accel X",
+      "comment":"Read IMU Accel X"
+    },
+    {
+      "function_id": 7,
+      "function_name": "Read IMU Accel Y",
+      "comment":"Read IMU Accel Y"
+    },
+    {
+      "function_id": 8,
+      "function_name": "Read IMU Accel Z",
+      "comment":"Read IMU Accel Z"
+    },
+    {
+      "function_id": 9,
+      "function_name": "Read IMU Gyro X",
+      "comment":"Read IMU Gyro X"
+    },
+    {
+      "function_id": 10,
+      "function_name": "Read IMU Gyro Y",
+      "comment":"Read IMU Gyro Y"
+    },
+    {
+      "function_id": 11,
+      "function_name": "Read IMU Gyro Z",
+      "comment":"Read IMU Gyro Z"
+    }
+
+  ]
+}

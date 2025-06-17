@@ -1,5 +1,5 @@
 import uasyncio as asyncio
-import pyb, time, ujson
+import pyb, time, ujson, spacecan
 from pyb import Timer, Pin, ExtInt
 from machine import SoftI2C, UART
 from micropython_icm20948 import icm20948
@@ -15,7 +15,7 @@ last_pps_utc = 0
 clock_freq = 0
 imu_flag = False
 imu_stamp = 0
-imu_drdy_flag = False # IMU data ready flag
+imu_drdy_flag = False # IMU datSSSa ready flag
 latest_imu_data = None # Store the latest IMU data
 param = 0
 gnss_drdy_flag = False # gnss data ready flag
@@ -106,8 +106,53 @@ rbp = UART(3, 115200, timeout=100)
 
 
 ############## SpaceCan ######################################
+# 初始化 SpaceCAN
+responder = spacecan.Responder.from_file("config.json")
+services = spacecan.Services(responder).from_file("config.json")
+set_param = services.parameter.set_parameter_value
 
+# 參數 ID（依照 config.json）
+PARAM_GNSS_UTC = 1
+PARAM_GNSS_LONGTITUDE = 2
+PARAM_GNSS_LATITUDE = 3
+PARAM_GNSS_ALTITUDE = 4
+PARAM_IMU_UTC = 5
+PARAM_IMU_ACCEL_X = 6
+PARAM_IMU_ACCEL_Y = 7
+PARAM_IMU_ACCEL_Z = 8
+PARAM_IMU_GYRO_X = 9
+PARAM_IMU_GYRO_Y = 10
+PARAM_IMU_GYRO_Z = 11
 
+# 功能 ID
+FUNC_READ_GNSS_UTC = 1
+FUNC_READ_GNSS_LONGTITUDE = 2
+FUNC_READ_GNSS_LATITUDE = 3
+FUNC_READ_GNSS_ALTITUDE = 4
+FUNC_READ_IMU_UTC = 5
+FUNC_READ_IMU_ACCEL_X = 6
+FUNC_READ_IMU_ACCEL_Y = 7
+FUNC_READ_IMU_ACCEL_Z = 8
+FUNC_READ_IMU_GYRO_X = 9
+FUNC_READ_IMU_GYRO_Y = 10
+FUNC_READ_IMU_GYRO_Z = 11
+# Callbacks
+def on_bus_switch():
+    print("Bus switched")
+
+def received_scet(coarse, fine):
+    print(f"SCET received [{coarse}, {fine}]")
+
+def received_utc(day, ms, sub_ms):
+    print(f"UTC received [{day}, {ms}, {sub_ms}]")
+
+# responder.on_bus_switch = on_bus_switch
+responder.received_scet = received_scet
+responder.received_utc = received_utc
+# start the spacecan responder
+responder.connect()
+responder.start()
+print("Start Spacecan Responder")
 
 ############## ISR ############################################
 # PPS ISR
@@ -195,7 +240,7 @@ async def Get_IMU():
                 # get imu data
                 imu_data = read_imu_data()
                 # calculate imu utc
-                if time_sync and pps_utc_flag:
+                if time_sync and pps_utc_flag and imu_data is not None:
                     imu_utc = cal_imu_utc(imu_stamp, pps_stamp, pps_utc, clock_freq)
                     imu_data.insert(0, imu_utc)
                     if imu_data:
@@ -248,93 +293,37 @@ async def TX_Data_RBP():
                     print(f"Error sending IMU data via UART: {e}")
             
         await asyncio.sleep_ms(20) # Check the flag periodically
+        
+# Async task: spacecan responder
+async def Spacecan_responder():
+    global latest_imu_data, utc_nmea, lla_nmea
+    while True:
+        set_param(PARAM_GNSS_UTC, utc_nmea)
+        set_param(PARAM_GNSS_LONGTITUDE, lla_nmea[1])
+        set_param(PARAM_GNSS_LATITUDE, lla_nmea[0])
+        set_param(PARAM_GNSS_ALTITUDE, lla_nmea[2])
+        if latest_imu_data:
+            set_param(PARAM_IMU_UTC, latest_imu_data[0])
+            set_param(PARAM_IMU_ACCEL_X, latest_imu_data[1])
+            set_param(PARAM_IMU_ACCEL_Y, latest_imu_data[2])
+            set_param(PARAM_IMU_ACCEL_Z, latest_imu_data[3])
+            set_param(PARAM_IMU_GYRO_X, latest_imu_data[4])
+            set_param(PARAM_IMU_GYRO_Y, latest_imu_data[5])
+            set_param(PARAM_IMU_GYRO_Z, latest_imu_data[6])
+        
+        
+        await asyncio.sleep_ms(100)
 
 async def main():
     await asyncio.gather(
         Get_GNSS(),
         Cal_Freq(),
         Get_IMU(),
-        TX_Data_RBP()
+        TX_Data_RBP(),
+        Spacecan_responder()
         )
 
 # Start asyncio event loop
 asyncio.run(main())
-
-
-
-
-
-# import time
-# import spacecan
-# from imu import IMUHandler
-# 
-# # 初始化 SpaceCAN
-# responder = spacecan.Responder.from_file("config.json")
-# services = spacecan.Services(responder).from_file("config.json")
-# 
-# set_param = services.parameter.set_parameter_value
-# 
-# # 參數 ID（依照 config.json）
-# PARAM_MODE = 1
-# PARAM_INTERRUPTS = 2
-# PARAM_ACCEL = 3
-# PARAM_GYRO = 4
-# 
-# # 功能 ID
-# FUNC_SET_MODE = 1
-# FUNC_COLD_RESTART = 2
-# FUNC_WARM_RESTART = 3
-# 
-# # Callbacks
-# def on_bus_switch():
-#     print("Bus switched")
-# 
-# def received_scet(coarse, fine):
-#     print(f"SCET received [{coarse}, {fine}]")
-# 
-# def received_utc(day, ms, sub_ms):
-#     print(f"UTC received [{day}, {ms}, {sub_ms}]")
-# 
-# responder.on_bus_switch = on_bus_switch
-# responder.received_scet = received_scet
-# responder.received_utc = received_utc
-# 
-# # 功能執行器
-# def perform_function(function_id, arguments):
-#     if function_id == FUNC_SET_MODE:
-#         print(f"Set mode: {arguments[0]}")
-#         set_param(PARAM_MODE, arguments[0])
-#     elif function_id in (FUNC_COLD_RESTART, FUNC_WARM_RESTART):
-#         print(f"Restart triggered: {function_id}")
-#         set_param(PARAM_MODE, 1)
-# 
-# services.function.perform_function = perform_function
-# 
-# # 主迴圈
-# imu = IMUHandler()
-# 
-# responder.connect()
-# responder.start()
-# 
-# try:
-#     print("Running IMU-SpaceCAN system...")
-#     while True:
-#         time.sleep_ms(1)
-#         if imu.check_interrupt():
-#             data = imu.read()
-#             if data:
-#                 print(f"[{data['count']}] t = {data['stamp']} us")
-#                 print(f"  Accel: {data['accel']}")
-#                 print(f"  Gyro : {data['gyro']}")
-#                 set_param(PARAM_INTERRUPTS, data["count"])
-#                 set_param(PARAM_ACCEL, data["accel"])
-#                 set_param(PARAM_GYRO, data["gyro"])
-# 
-# except KeyboardInterrupt:
-#     print("KeyboardInterrupt - stopping...")
-# 
-# responder.stop()
-# responder.disconnect()
-# print("Stopped")
 
 

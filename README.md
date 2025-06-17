@@ -43,6 +43,21 @@ them with GNSS data.
 * Tseng Yi Chen / P48131076
 * Hsiang En Chien / P46124277
 
-### System Integration
+### SpaceCAN
+
+* Tseng Yi Chen / P48131076
+* Hsin Cheng Liao / P48134032
+
+### System Integration & GUI
 
 * Hsin Cheng Liao / P48134032
+
+## Result Demonstration
+
+### GNSS IMU Real time GUI
+
+![GNSS_IMU_GUI](Figure/GNSS_IMU_GUI.png)
+
+### SpaceCAN GUI
+
+![SpaceCAN_GUI](Figure/SpaceCAN_GUI.png)

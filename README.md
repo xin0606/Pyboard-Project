@@ -1,4 +1,4 @@
-# Group E
+# Group E Final Project
 
 ## Project Description
 
@@ -16,13 +16,13 @@ The system integrate the GNSS receiver with IMU module. The GNSS receiver provid
 
 ### GNSS Receiver
 
-Ublox F9P
+**Ublox F9P**
 
 ![GNSS Receiver](Figure/ublox_f9p_C099.jpg)
 
 ### IMU
 
-TDK ICM-20948
+**TDK ICM-20948**
 
 The TDK ICM-20948 IMU is a low power 9-axis motion tracking device, it combines
 a 3-axis gyroscope, 3-axis accelerometer and 3-axis compass. However, weʼll focus

@@ -18,6 +18,20 @@ The system integrate the GNSS receiver with IMU module. The GNSS receiver provid
 
 **Ublox F9P**
 
+* **High Precision**: Multi-band GNSS receiver supporting centimeter-level accuracy.
+
+* **Multi-Constellation Support**: Compatible with GPS, GLONASS, Galileo, and BeiDou.
+
+* **RTK Capability**: Real-Time Kinematic (RTK) for precise positioning.
+
+* **1PPS Signal**: Provides 1 Pulse Per Second (1PPS) signal for time synchronization.
+
+* **Low Power Consumption**: Designed for efficient energy usage.
+
+* **Interfaces**: Supports UART, USB, SPI, and I2C communication.
+
+* **Robust Design**: Suitable for industrial and outdoor applications.
+
 ![GNSS Receiver](Figure/ublox_f9p_C099.jpg)
 
 ### IMU
